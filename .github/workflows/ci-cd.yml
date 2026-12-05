@@ -1,0 +1,75 @@
+name: CI/CD
+
+# When the pipeline runs: on every pull request, and on every push to main
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # 1) CI: check the code (runs on pull requests AND on main)
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Lint and unit tests (run inside Docker)
+        run: docker build --target test .
+
+  # 2) Build the image and store it in GitHub Container Registry (main only)
+  build:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Log in to GitHub Container Registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Build and push image
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build --target final --build-arg APP_VERSION="$SHA" -t "$IMAGE:$SHA" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$SHA"
+          docker push "$IMAGE:latest"
+
+  # 3) CD: run the new image on the EC2 server
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy to EC2 over SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          HOST: ${{ vars.EC2_HOST }}
+          EC2_USER: ${{ vars.EC2_USER }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$SHA"
+          install -m 600 /dev/null key.pem
+          echo "$SSH_KEY" > key.pem
+          echo "$TOKEN" | ssh -i key.pem -o StrictHostKeyChecking=accept-new "$EC2_USER@$HOST" \
+            "docker login ghcr.io -u '$ACTOR' --password-stdin \
+             && docker pull '$IMAGE' \
+             && (docker rm -f app || true) \
+             && docker run -d --name app -p 80:5000 --restart unless-stopped '$IMAGE' \
+             && docker image prune -f \
+             && docker logout ghcr.io"
+      - name: Smoke test (is the site up?)
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+        run: curl --retry 5 --retry-delay 3 --retry-all-errors -fsS "http://$HOST/health"
