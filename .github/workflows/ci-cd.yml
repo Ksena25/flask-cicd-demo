@@ -42,6 +42,28 @@ jobs:
           tags: |
             ${{ secrets.REGISTRY_USERNAME }}/flask-cicd-demo:${{ github.sha }}
             ${{ secrets.REGISTRY_USERNAME }}/flask-cicd-demo:latest
+  deploy:
+    name: Deploy to EC2
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.SERVER_HOST }}
+          EC2_USER: ${{ secrets.SERVER_USER }}
+          IMAGE: ${{ secrets.REGISTRY_USERNAME }}/flask-cicd-demo:${{ github.sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=accept-new \
+            "$EC2_USER@$HOST" \
+            "docker pull '$IMAGE' && (docker rm -f app || true) && docker run -d --name app -p 80:5000 --restart unless-stopped '$IMAGE'"
 
     # 3) Run new image on EC2 server via SSH
 
