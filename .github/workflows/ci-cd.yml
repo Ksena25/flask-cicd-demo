@@ -32,14 +32,14 @@ jobs:
       - name: Run SonarQube scan
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_USER }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
       - name: Check quality gate
         uses: SonarSource/sonarqube-quality-gate-action@v1.2.1
         with:
           pollingTimeoutSec: 600
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_USER }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # 3) build image and push it to Docker Hub
 
