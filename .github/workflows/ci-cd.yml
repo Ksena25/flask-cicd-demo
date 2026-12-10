@@ -90,7 +90,7 @@ jobs:
 
     # 4) Run new image on EC2 server via SSH
 
-      - name: Deploy to EC2 over SSH
+      - name: Deploy to EC2 through SSH
         env:
           SSH_KEY: ${{ secrets.PRIVATE_KEY }}
           HOST: ${{ secrets.SERVER_HOST }}
