@@ -19,7 +19,7 @@ jobs:
         run: docker build --target test .
 
    # Trivy to scan image
-  trivyscan:
+  scan:
     needs: test
     runs-on: ubuntu-latest
     steps:
