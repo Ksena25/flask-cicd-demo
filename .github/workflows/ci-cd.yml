@@ -17,12 +17,30 @@ jobs:
       - uses: actions/checkout@v6
       - name: Lint and unit tests (run inside Docker)
         run: docker build --target test .
-
+        
+   # Trivy to scan image
+  scan:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build image for scanning
+        run: docker build --target final -t flask-cicd-demo:scan .
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: image
+          image-ref: flask-cicd-demo:scan
+          version: v0.69.3
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
 
   # 2) SonarQube Code Scan for analysis
   quality:
     name: Sonar analysis
-    needs: test
+    needs: [test, scan]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +62,7 @@ jobs:
   # 3) build image and push it to Docker Hub
 
   build:
-    needs: [test, quality]
+    needs: [test, scan, quality]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -67,7 +85,7 @@ jobs:
             ${{ secrets.REGISTRY_USERNAME }}/flask-cicd-demo:latest
   deploy:
     name: Deploy to EC2
-    needs: build
+    needs: [test, scan, quality, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
