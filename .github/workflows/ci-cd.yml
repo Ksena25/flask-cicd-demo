@@ -17,9 +17,9 @@ jobs:
       - uses: actions/checkout@v6
       - name: Lint and unit tests (run inside Docker)
         run: docker build --target test .
-        
+
    # Trivy to scan image
-  scan:
+  trivyscan:
     needs: test
     runs-on: ubuntu-latest
     steps:
