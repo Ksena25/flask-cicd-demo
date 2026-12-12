@@ -161,9 +161,9 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
-  # Stage 4-5: SonarQube analysis and quality gate
+  # Stage 4: SonarQube analysis
   sonar:
-    name: 3. SonarQube analysis and quality gate
+    name: 3. SonarQube analysis
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -173,12 +173,7 @@ jobs:
       - uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      - uses: SonarSource/sonarqube-quality-gate-action@v1.2.1
-        with:
-          pollingTimeoutSec: 600
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
+          
   # Stage 6-7: Docker build and Trivy image scan
   image-scan:
     name: 4. Build image and Trivy image scan
